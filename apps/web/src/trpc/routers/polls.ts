@@ -65,6 +65,7 @@ import {
 } from "@/lib/datetime/wall-time";
 import { runtime } from "@/lib/effect/runtime";
 import { AppError } from "@/lib/errors/app-error";
+import { canUserOrganize } from "@/lib/oidc-roles";
 import { identifyGroup, track } from "@/lib/posthog";
 import { createIcsEvent } from "@/lib/utils/ics";
 import {
@@ -221,6 +222,13 @@ export const polls = router({
     .use(createRateLimitMiddleware("create_poll", 20, "1 h"))
     .use(guestPollCreationIpLimit)
     .mutation(async ({ ctx, input }) => {
+      if (!canUserOrganize(ctx.user)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only organizers can create polls",
+        });
+      }
+
       const activeSpace = ctx.user.isGuest
         ? null
         : await getActiveSpaceForUser(ctx.user.id);

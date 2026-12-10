@@ -1,8 +1,18 @@
-# CI et déploiement de Rallly sur la VM
+# CI/CD et déploiement de Rallly sur la VM
 
-Ce guide décrit la configuration mise en place et validée le 18 novembre 2026.
+Ce guide décrit les pipelines GitHub Actions (intégration continue, publication GHCR) et le déploiement automatique sur la VM (`10.2.192.7`).
 
-## Fonctionnement
+## 1. Intégration continue (`.github/workflows/ci.yml`)
+
+Exécutée sur tout `push` et toute `pull_request` vers `main` et `develop` :
+- **Type check** : vérification TypeScript (`tsc --noEmit`) et cohérence du schéma OpenAPI.
+- **Linting** : Biome (`biome check`), structure des dossiers features, équilibre des traductions i18n et relations cascade Prisma.
+- **Sherif** : cohérence des dépendances du monorepo.
+- **Unit tests** : suite Vitest complète.
+- **Integration tests (6 shards)** : tests end-to-end Playwright exécutés en parallèle avec PostgreSQL 18 et Mailpit, puis fusion du rapport HTML.
+- **Docker smoke test** : construction et démarrage via `docker compose`, contrôle `/api/status`, `/login` et smoke test navigateur Playwright.
+
+## 2. Publication GHCR et déploiement automatique (`.github/workflows/docker-image.yml`)
 
 1. Une modification est fusionnée ou poussée sur `main`.
 2. GitHub Actions construit l’image personnalisée de Rallly depuis le dépôt.
@@ -66,7 +76,7 @@ Le job `docker` compile sur un runner GitHub `ubuntu-latest`. Seul le job de dé
 
 Le runner installé sur la VM accède directement à Docker et au projet local ; il n’a pas besoin d’une connexion SSH entrante depuis GitHub. Le poste utilisé pour consulter les interfaces privées a toujours besoin du réseau campus ou du VPN NetBird.
 
-Le job de déploiement ne récupère pas le code avec `checkout`. Il utilise le script et les fichiers Compose déjà présents dans `/opt/RalllyDevDocker`. Les changements de configuration Compose ne sont donc pas synchronisés automatiquement par cette pipeline.
+Le job de déploiement récupère le dépôt via `actions/checkout@v4` dans le workspace du runner uniquement pour exécuter le script de seeding idempotent (`scripts/seed-authentik-users.sh`). La configuration Compose reste chargée depuis `/opt/RalllyDevDocker` (`deploy-vm.sh`) : les changements de fichiers Compose ne sont pas synchronisés automatiquement par cette pipeline.
 
 ### Étapes du job deploy
 
@@ -76,6 +86,7 @@ Le job attend `docker` avec `needs: docker`, exige un push sur `main` et dispose
 sudo -n /opt/RalllyDevDocker/deploy-vm.sh config --quiet
 sudo -n /opt/RalllyDevDocker/deploy-vm.sh pull rallly-web
 sudo -n /opt/RalllyDevDocker/deploy-vm.sh up -d --no-build --no-deps --wait --wait-timeout 180 rallly-web
+COMPOSE_CMD="sudo -n /opt/RalllyDevDocker/deploy-vm.sh" bash ./scripts/seed-authentik-users.sh --open-rallly-auth
 ```
 
 Puis il affiche l’état des services, même en cas d’échec. En cas d’erreur, il affiche aussi les 100 dernières lignes des journaux de Rallly.
@@ -211,7 +222,7 @@ Puis ouvrir les interfaces avec le VPN connecté :
 - Authentik : http://auth.10.2.192.7.nip.io:8081
 - Mailpit : http://mail.10.2.192.7.nip.io:8081
 
-Tester la connexion depuis Rallly avec Authentik. La règle configurée réserve l’accès au groupe `Organisateurs`. Le compte `akadmin` a été ajouté à ce groupe par le propriétaire. L’appartenance à `Participants` seule ne donne pas accès à Rallly.
+Tester la connexion depuis Rallly avec Authentik. L'authentification SSO sur l'application Rallly dans Authentik est ouverte aux groupes `Organisateurs` et `Participants` (les permissions applicatives sont appliquées côté Rallly ; voir [SECURITY_AND_AUTH.md](./SECURITY_AND_AUTH.md) et le seeder `scripts/seed-authentik-users.sh`).
 
 La configuration Traefik de la VM comprend une réécriture du callback historique `/api/auth/callback/oidc` vers `/api/better-auth/oauth2/callback/oidc`. Elle doit être conservée tant que le code déployé demande cette ancienne URL de retour.
 
@@ -248,7 +259,8 @@ Ne pas utiliser `down -v` pour un simple arrêt : cette option supprime les volu
 | `pull` renvoie une erreur d’authentification | Refaire `sudo docker login ghcr.io`, vérifier l’expiration du jeton et l’accès au package. |
 | Erreur de validation Compose | Vérifier les fichiers YAML et la compatibilité de Docker Compose avec `!reset` et `!override`. |
 | Service `unhealthy` ou en redémarrage | Consulter `sudo ./deploy-vm.sh logs --tail=100 NOM_DU_SERVICE`. |
-| Accès refusé dans Authentik | Vérifier l’appartenance au groupe `Organisateurs` et la règle liée à l’application Rallly. |
+| Accès refusé dans Authentik | Vérifier les `PolicyBindings` sur l’application Rallly dans Authentik (ou relancer `scripts/seed-authentik-users.sh --open-rallly-auth`). |
+| Droits Organisateur absents dans Rallly | Vérifier l’appartenance du compte au groupe `Organisateurs` dans Authentik puis se déconnecter/reconnecter pour resynchroniser le rôle. |
 | L’interface affiche encore l’ancienne version | Vérifier que `pull` puis `up -d --no-build` ont réussi et que le service utilise l’image GHCR. |
 | Disque presque plein | Examiner `df -h /` et `docker system df` avant tout nettoyage. |
 
@@ -260,4 +272,4 @@ Le workflow de construction/publication décrit ici n’ajoute pas de tests appl
 
 Le déploiement automatique concerne le service `rallly-web`. L’installation initiale, la synchronisation des fichiers Compose et du proxy, les sauvegardes, le renouvellement du jeton GHCR et les retours arrière restent des opérations administrées séparément.
 
-La démonstration du refus d’un participant et du flux d’invitation externe reste à documenter séparément. Les interfaces de cette VM utilisent HTTP ; HTTPS reste une amélioration à prévoir.
+Les tests applicatifs (unitaires, intégration et smoke test Docker) sont exécutés séparément dans `.github/workflows/ci.yml`. Les interfaces de cette VM utilisent HTTP sur réseau privé VPN ; HTTPS reste une amélioration à prévoir pour une exposition publique.

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { loadOptionalOpenPollUsage } from "@/features/poll/limit/loaders";
-import { loadPollStatusCounts } from "@/features/poll/loaders";
+import {
+  loadParticipantPollStatusCounts,
+  loadPollStatusCounts,
+} from "@/features/poll/loaders";
 import {
   loadActiveSpace,
   loadUpcomingEventCount,
@@ -8,21 +11,24 @@ import {
 import { defineAbilityForMember } from "@/features/space/member/ability";
 import { loadUser, loadUserHasNoAccounts } from "@/features/user/loaders";
 import { getTranslation } from "@/i18n/server";
+import { canUserOrganize, isOidcConfigured } from "@/lib/oidc-roles";
 import { DashboardHome } from "./dashboard-home";
 
 export default async function Page() {
+  const user = await loadUser();
+  const canOrganize = canUserOrganize(user);
+  const oidcManagedRole = isOidcConfigured();
+
   const [
-    user,
     space,
     pollStatusCounts,
     openPollUsage,
     upcomingEventCount,
     hasNoAccounts,
   ] = await Promise.all([
-    loadUser(),
     loadActiveSpace(),
-    loadPollStatusCounts(),
-    loadOptionalOpenPollUsage(),
+    canOrganize ? loadPollStatusCounts() : loadParticipantPollStatusCounts(),
+    canOrganize ? loadOptionalOpenPollUsage() : Promise.resolve(null),
     loadUpcomingEventCount(),
     loadUserHasNoAccounts(),
   ]);
@@ -37,8 +43,10 @@ export default async function Page() {
       memberCount={space.memberCount}
       seatCount={space.seatCount}
       hasNoAccounts={hasNoAccounts}
-      canManageBilling={ability.can("manage", "Billing")}
-      canManageMembers={space.role === "admin"}
+      canManageBilling={canOrganize && ability.can("manage", "Billing")}
+      canManageMembers={canOrganize && space.role === "admin"}
+      canOrganize={canOrganize}
+      oidcManagedRole={oidcManagedRole}
     />
   );
 }

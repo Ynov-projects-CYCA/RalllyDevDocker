@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import {
   ListView,
   ListViewContent,
@@ -6,13 +7,20 @@ import {
   ListViewTitle,
   ListViewTitleBar,
 } from "@/components/list-view";
+import { loadUser } from "@/features/user/loaders";
 import { Trans } from "@/i18n/client";
 import { getTranslation } from "@/i18n/server";
+import { canUserOrganize } from "@/lib/oidc-roles";
 import { MembersPageActions, MembersPageContent } from "./members-page";
 
 // No Suspense boundaries here: the data loads under the dashboard's
 // loading.tsx, so the page appears once instead of skeleton after skeleton.
-export default function Page() {
+export default async function Page() {
+  const user = await loadUser();
+  if (!canUserOrganize(user)) {
+    redirect("/");
+  }
+
   return (
     <ListView>
       <ListViewHeader>

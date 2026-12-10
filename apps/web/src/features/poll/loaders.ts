@@ -7,6 +7,8 @@ import { listPollActivity } from "@/features/activity/data";
 import { loadConferencingOptions } from "@/features/conferencing/loaders";
 import {
   canUserManagePoll,
+  getParticipantPollStatusCounts,
+  getParticipantPolls,
   getPoll,
   getPollAvailability,
   getPollDetails,
@@ -26,6 +28,7 @@ import {
 } from "@/features/poll/utils";
 import { loadActiveSpaceContentScope } from "@/features/space/loaders";
 import { getUser } from "@/features/user/data";
+import { loadUser } from "@/features/user/loaders";
 import { getSession } from "@/lib/auth";
 
 export const loadPolls = cache(
@@ -50,6 +53,38 @@ export const loadPolls = cache(
 export const loadPollStatusCounts = cache(async () => {
   const scope = await loadActiveSpaceContentScope();
   return getPollStatusCounts({ scope });
+});
+
+export const loadParticipantPolls = cache(
+  async ({
+    status,
+    q,
+    page,
+    pageSize,
+  }: {
+    status: PollStatus;
+    q?: string;
+    page: number;
+    pageSize: number;
+  }) => {
+    const user = await loadUser();
+    return getParticipantPolls({
+      userId: user.id,
+      email: user.email,
+      status,
+      q,
+      page,
+      pageSize,
+    });
+  },
+);
+
+export const loadParticipantPollStatusCounts = cache(async () => {
+  const user = await loadUser();
+  return getParticipantPollStatusCounts({
+    userId: user.id,
+    email: user.email,
+  });
 });
 
 export const loadPoll = cache(async (pollId: string) => {

@@ -1,4 +1,5 @@
 import { Tile, TileDescription, TileGrid, TileTitle } from "@rallly/ui/tile";
+import { ShieldCheckIcon } from "lucide-react";
 import { Trans } from "react-i18next/TransWithoutContext";
 import { HoverPrefetchLink } from "@/components/hover-prefetch-link";
 import {
@@ -30,6 +31,8 @@ export async function DashboardHome({
   hasNoAccounts,
   canManageBilling,
   canManageMembers,
+  canOrganize = true,
+  oidcManagedRole = false,
 }: {
   openPollCount: number;
   /** The organizer's own usage, which replaces the space-wide count while a limit applies */
@@ -40,6 +43,8 @@ export async function DashboardHome({
   hasNoAccounts: boolean;
   canManageBilling: boolean;
   canManageMembers: boolean;
+  canOrganize?: boolean;
+  oidcManagedRole?: boolean;
 }) {
   const { t, i18n } = await getTranslation();
 
@@ -56,31 +61,49 @@ export async function DashboardHome({
         {hasNoAccounts && isFeatureEnabled("emailLogin") ? (
           <PasswordSetupAlert />
         ) : null}
-        <div className="space-y-4">
-          <h2 className="text-muted-foreground text-sm">
-            <Trans
-              t={t}
-              i18n={i18n}
-              ns="app"
-              i18nKey="homeActionsTitle"
-              defaults="Actions"
-            />
-          </h2>
-          <TileGrid>
-            <Tile render={<HoverPrefetchLink href="/new" />}>
-              <CreatePageIcon />
-              <TileTitle>
-                <Trans
-                  t={t}
-                  i18n={i18n}
-                  ns="app"
-                  i18nKey="create"
-                  defaults="Create"
-                />
-              </TileTitle>
-            </Tile>
-          </TileGrid>
-        </div>
+        {oidcManagedRole && !canOrganize ? (
+          <div className="flex items-start gap-3 rounded-xl border bg-muted/40 p-4 text-sm">
+            <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div className="space-y-1">
+              <p className="font-medium text-foreground">
+                Profil Participant (Authentik)
+              </p>
+              <p className="text-muted-foreground">
+                Vous pouvez répondre aux sondages via les liens
+                d&apos;invitation qui vous sont partagés. La création et la
+                gestion de sondages sont réservées aux membres du groupe
+                Organisateurs.
+              </p>
+            </div>
+          </div>
+        ) : null}
+        {canOrganize ? (
+          <div className="space-y-4">
+            <h2 className="text-muted-foreground text-sm">
+              <Trans
+                t={t}
+                i18n={i18n}
+                ns="app"
+                i18nKey="homeActionsTitle"
+                defaults="Actions"
+              />
+            </h2>
+            <TileGrid>
+              <Tile render={<HoverPrefetchLink href="/new" />}>
+                <CreatePageIcon />
+                <TileTitle>
+                  <Trans
+                    t={t}
+                    i18n={i18n}
+                    ns="app"
+                    i18nKey="create"
+                    defaults="Create"
+                  />
+                </TileTitle>
+              </Tile>
+            </TileGrid>
+          </div>
+        ) : null}
         <div className="space-y-4">
           <h2 className="text-muted-foreground text-sm">
             <Trans
@@ -164,7 +187,13 @@ export async function DashboardHome({
             />
           </h2>
           <TileGrid>
-            <Tile render={<HoverPrefetchLink href="/settings/general" />}>
+            <Tile
+              render={
+                <HoverPrefetchLink
+                  href={canOrganize ? "/settings/general" : "/settings/profile"}
+                />
+              }
+            >
               <SettingsPageIcon />
               <TileTitle>
                 <Trans

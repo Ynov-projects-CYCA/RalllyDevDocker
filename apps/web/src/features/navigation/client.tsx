@@ -11,6 +11,7 @@ import {
 import { usePathname } from "next/navigation";
 import React from "react";
 import { useSpace } from "@/features/space/client";
+import { useUser } from "@/features/user/client";
 import { useTranslation } from "@/i18n/client";
 import { useFeatureFlag } from "@/lib/feature-flags/client";
 
@@ -40,10 +41,12 @@ export const useSpaceMenu = () => {
   const pathname = usePathname();
   const isCalendarsEnabled = useFeatureFlag("calendars");
   const { data: space } = useSpace();
+  const { user } = useUser();
+  const canOrganize = user?.canOrganize ?? true;
   // The members page is a management surface (inviting, roles, the
   // collaboration setting); members meet the roster through in-context
   // pickers instead.
-  const isAdmin = space.role === "admin";
+  const isAdmin = space.role === "admin" && canOrganize;
   const config = React.useMemo<NavigationConfig>(
     () => ({
       sections: [

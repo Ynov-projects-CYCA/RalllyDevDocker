@@ -54,6 +54,11 @@ import {
   LOCALE_COOKIE_OPTIONS,
 } from "@/lib/locale/constants";
 import { isMicrosoftEmailVerified } from "@/lib/oauth/microsoft-claims";
+import {
+  canUserOrganize,
+  isOidcConfigured,
+  resolveOidcUserRole,
+} from "@/lib/oidc-roles";
 import { track } from "@/lib/posthog";
 import { getValueByPath } from "@/lib/utils/get-value-by-path";
 
@@ -62,6 +67,35 @@ const kv = redis;
 const baseURL = absoluteUrl("/api/better-auth");
 
 const logger = createLogger("auth");
+
+const PENDING_OIDC_ROLE_TTL_MS = 60_000;
+const pendingOidcRoles = new Map<
+  string,
+  { role: "admin" | "user"; expiresAt: number }
+>();
+
+function setPendingOidcRole(email: string, role: "admin" | "user") {
+  const now = Date.now();
+  for (const [key, entry] of pendingOidcRoles) {
+    if (entry.expiresAt <= now) {
+      pendingOidcRoles.delete(key);
+    }
+  }
+  pendingOidcRoles.set(email.toLowerCase(), {
+    role,
+    expiresAt: now + PENDING_OIDC_ROLE_TTL_MS,
+  });
+}
+
+function consumePendingOidcRole(email: string): "admin" | "user" | undefined {
+  const key = email.toLowerCase();
+  const entry = pendingOidcRoles.get(key);
+  if (!entry) {
+    return undefined;
+  }
+  pendingOidcRoles.delete(key);
+  return entry.expiresAt > Date.now() ? entry.role : undefined;
+}
 
 if (env.OIDC_ISSUER_URL) {
   logger.info(
@@ -124,20 +158,45 @@ const conditionalPlugins: BetterAuthPlugin[] = [
               scopes: ["openid", "profile", "email"],
               redirectURI: absoluteUrl("/api/auth/callback/oidc"),
               pkce: true,
-              mapProfileToUser(profile) {
+              overrideUserInfo: true,
+              async mapProfileToUser(profile) {
+                const name = getValueByPath(
+                  profile,
+                  env.OIDC_NAME_CLAIM_PATH,
+                ) as string;
+                const email = getValueByPath(
+                  profile,
+                  env.OIDC_EMAIL_CLAIM_PATH,
+                ) as string;
+                const image = getValueByPath(
+                  profile,
+                  env.OIDC_PICTURE_CLAIM_PATH,
+                ) as string;
+
+                if (email) {
+                  const normalizedEmail = email.toLowerCase();
+                  const resolvedRole = resolveOidcUserRole(profile);
+                  setPendingOidcRole(normalizedEmail, resolvedRole);
+
+                  // Sync existing users before Better Auth loads the user row
+                  // and writes the session cookie cache.
+                  await prisma.user
+                    .updateMany({
+                      where: { email: normalizedEmail },
+                      data: { role: resolvedRole },
+                    })
+                    .catch((error) => {
+                      logger.error(
+                        { error, email: normalizedEmail },
+                        "Failed to synchronize OIDC role for existing user",
+                      );
+                    });
+                }
+
                 return {
-                  name: getValueByPath(
-                    profile,
-                    env.OIDC_NAME_CLAIM_PATH,
-                  ) as string,
-                  email: getValueByPath(
-                    profile,
-                    env.OIDC_EMAIL_CLAIM_PATH,
-                  ) as string,
-                  image: getValueByPath(
-                    profile,
-                    env.OIDC_PICTURE_CLAIM_PATH,
-                  ) as string,
+                  name,
+                  email,
+                  image,
                 };
               },
             },
@@ -608,16 +667,25 @@ export const authLib = betterAuth({
           // ID-token variant of /sign-in/social names it in the body.
           const provider = ctx?.params?.id ?? ctx?.body?.provider;
           if (
-            user.emailVerified ||
-            provider !== "microsoft" ||
-            !isMultiTenantMicrosoft
+            !user.emailVerified &&
+            provider === "microsoft" &&
+            isMultiTenantMicrosoft
           ) {
-            return;
+            throw new APIError("FORBIDDEN", {
+              code: "EMAIL_NOT_VERIFIED",
+              message: "email not verified",
+            });
           }
-          throw new APIError("FORBIDDEN", {
-            code: "EMAIL_NOT_VERIFIED",
-            message: "email not verified",
-          });
+
+          const pendingOidcRole = consumePendingOidcRole(user.email);
+          if (pendingOidcRole) {
+            return {
+              data: {
+                ...user,
+                role: pendingOidcRole,
+              },
+            };
+          }
         },
         after: async (user, ctx) => {
           if (user.isAnonymous) {
@@ -755,13 +823,18 @@ export const getSessionState = cache(async (): Promise<SessionState> => {
     });
 
     if (session) {
+      const role = session.user.role === "admin" ? "admin" : "user";
+      const isGuest = !!session.user.isAnonymous;
+      const oidcManagedRole = isOidcConfigured();
       const user: UserDTO = {
         id: session.user.id,
         email: session.user.email,
         name: session.user.name,
-        isGuest: !!session.user.isAnonymous,
+        isGuest,
         image: session.user.image ?? undefined,
-        role: session.user.role === "admin" ? "admin" : "user",
+        role,
+        canOrganize: canUserOrganize({ role, isGuest }, oidcManagedRole),
+        oidcManagedRole,
         banned: !!session.user.banned,
         locale: session.user.locale ?? undefined,
         timeZone: session.user.timeZone || undefined,

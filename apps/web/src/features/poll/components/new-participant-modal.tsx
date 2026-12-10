@@ -227,39 +227,41 @@ export const NewParticipantForm = (props: NewParticipantModalProps) => {
             defaults="Back to poll"
           />
         </Button>
-        <IfCloudHosted>
-          <div className="flex flex-col items-center text-center">
-            <p className="text-muted-foreground text-sm">
-              <Trans
-                i18nKey="newParticipantDialogCreatePollPrompt"
-                defaults="Need to schedule something yourself?"
-              />
-            </p>
-            <Link
-              href="/new"
-              className={buttonVariants({ variant: "link" })}
-              onClick={() => {
-                posthog?.capture(
-                  "new_participant_dialog:create_poll_button_click",
-                  {
-                    pollId,
-                    spaceId: poll?.spaceId,
-                    tier: poll?.space?.tier,
-                    $groups: {
-                      poll: pollId,
-                      ...(poll?.spaceId ? { space: poll.spaceId } : {}),
+        {user?.canOrganize !== false ? (
+          <IfCloudHosted>
+            <div className="flex flex-col items-center text-center">
+              <p className="text-muted-foreground text-sm">
+                <Trans
+                  i18nKey="newParticipantDialogCreatePollPrompt"
+                  defaults="Need to schedule something yourself?"
+                />
+              </p>
+              <Link
+                href="/new"
+                className={buttonVariants({ variant: "link" })}
+                onClick={() => {
+                  posthog?.capture(
+                    "new_participant_dialog:create_poll_button_click",
+                    {
+                      pollId,
+                      spaceId: poll?.spaceId,
+                      tier: poll?.space?.tier,
+                      $groups: {
+                        poll: pollId,
+                        ...(poll?.spaceId ? { space: poll.spaceId } : {}),
+                      },
                     },
-                  },
-                );
-              }}
-            >
-              <Trans
-                i18nKey="newParticipantDialogCreatePoll"
-                defaults="Create your own poll"
-              />
-            </Link>
-          </div>
-        </IfCloudHosted>
+                  );
+                }}
+              >
+                <Trans
+                  i18nKey="newParticipantDialogCreatePoll"
+                  defaults="Create your own poll"
+                />
+              </Link>
+            </div>
+          </IfCloudHosted>
+        ) : null}
       </>
     );
   }

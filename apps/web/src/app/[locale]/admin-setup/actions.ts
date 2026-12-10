@@ -6,11 +6,19 @@ import { isInitialAdmin } from "@/features/instance-settings/utils";
 import { updateUserRole } from "@/features/user/mutations";
 import { authLib } from "@/lib/auth";
 import { AppError } from "@/lib/errors/app-error";
+import { isOidcConfigured } from "@/lib/oidc-roles";
 import { authActionClient } from "@/lib/safe-action/server";
 
 export const makeMeAdminAction = authActionClient
   .metadata({ actionName: "make_admin" })
   .action(async ({ ctx }) => {
+    if (isOidcConfigured()) {
+      throw new AppError({
+        code: "FORBIDDEN",
+        message: "Roles are managed by Authentik groups",
+      });
+    }
+
     if (!isInitialAdmin(ctx.user.email)) {
       throw new AppError({
         code: "FORBIDDEN",
