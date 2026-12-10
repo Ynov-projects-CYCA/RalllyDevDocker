@@ -32,8 +32,10 @@ import { searchParamsSchema } from "./schema";
 
 export function NoOpenPollsEmptyState({
   closedCount,
+  canOrganize = true,
 }: {
   closedCount: number;
+  canOrganize?: boolean;
 }) {
   return (
     <EmptyState className="h-96">
@@ -57,15 +59,21 @@ export function NoOpenPollsEmptyState({
         >
           <Trans i18nKey="viewClosedPolls" defaults="View closed polls" />
         </Link>
-        <Link href="/new" className={buttonVariants()}>
-          <Trans i18nKey="createPoll" defaults="Create poll" />
-        </Link>
+        {canOrganize ? (
+          <Link href="/new" className={buttonVariants()}>
+            <Trans i18nKey="createPoll" defaults="Create poll" />
+          </Link>
+        ) : null}
       </EmptyStateFooter>
     </EmptyState>
   );
 }
 
-export function PollsEmptyState() {
+export function PollsEmptyState({
+  canOrganize = true,
+}: {
+  canOrganize?: boolean;
+}) {
   return (
     <EmptyState className="h-96">
       <EmptyStateIcon>
@@ -75,16 +83,22 @@ export function PollsEmptyState() {
         <Trans i18nKey="noPolls" defaults="No polls" />
       </EmptyStateTitle>
       <EmptyStateDescription>
-        <Trans
-          i18nKey="noPollsDescription"
-          defaults="Get started by creating a new poll."
-        />
+        {canOrganize ? (
+          <Trans
+            i18nKey="noPollsDescription"
+            defaults="Get started by creating a new poll."
+          />
+        ) : (
+          "La création de sondages est réservée aux organisateurs. Utilisez un lien d'invitation pour voter."
+        )}
       </EmptyStateDescription>
-      <EmptyStateFooter>
-        <Link href="/new" className={buttonVariants()}>
-          <Trans i18nKey="createPoll" defaults="Create poll" />
-        </Link>
-      </EmptyStateFooter>
+      {canOrganize ? (
+        <EmptyStateFooter>
+          <Link href="/new" className={buttonVariants()}>
+            <Trans i18nKey="createPoll" defaults="Create poll" />
+          </Link>
+        </EmptyStateFooter>
+      ) : null}
     </EmptyState>
   );
 }
@@ -159,12 +173,14 @@ export function PollsPage({
   list,
   page,
   hasNextPage,
+  canOrganize = true,
 }: {
   members: { userId: string; name: string; image?: string }[];
   usageMeter: React.ReactNode;
   list: React.ReactNode;
   page: number;
   hasNextPage: boolean;
+  canOrganize?: boolean;
 }) {
   const searchParams = useSearchParams();
   const { t } = useTranslation();
@@ -189,13 +205,15 @@ export function PollsPage({
           </ListViewTitle>
           <ListViewActions>
             {usageMeter}
-            <Link
-              href="/new"
-              className={buttonVariants({ variant: "primary" })}
-            >
-              <PlusIcon data-icon="inline-start" />
-              <Trans i18nKey="createPoll" defaults="Create poll" />
-            </Link>
+            {canOrganize ? (
+              <Link
+                href="/new"
+                className={buttonVariants({ variant: "primary" })}
+              >
+                <PlusIcon data-icon="inline-start" />
+                <Trans i18nKey="createPoll" defaults="Create poll" />
+              </Link>
+            ) : null}
           </ListViewActions>
         </ListViewTitleBar>
         <ListViewToolbar>

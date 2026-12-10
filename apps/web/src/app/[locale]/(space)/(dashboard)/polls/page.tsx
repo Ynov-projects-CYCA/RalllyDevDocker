@@ -3,10 +3,17 @@ import { Suspense } from "react";
 import { PollsList } from "@/features/poll/components/polls-list";
 import { OpenPollUsageMeter } from "@/features/poll/limit/components/open-poll-usage-meter";
 import { loadOptionalOpenPollUsage } from "@/features/poll/limit/loaders";
-import { loadPollStatusCounts, loadPolls } from "@/features/poll/loaders";
+import {
+  loadParticipantPollStatusCounts,
+  loadParticipantPolls,
+  loadPollStatusCounts,
+  loadPolls,
+} from "@/features/poll/loaders";
 import { loadActiveSpace } from "@/features/space/loaders";
 import { loadSpaceMembers } from "@/features/space/member/loaders";
+import { loadUser } from "@/features/user/loaders";
 import { getTranslation } from "@/i18n/server";
+import { canUserOrganize } from "@/lib/oidc-roles";
 import {
   NoOpenPollsEmptyState,
   PollsEmptyState,
@@ -22,10 +29,12 @@ async function OpenPollUsageSlot() {
 export default async function Page(props: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const [space, searchParams] = await Promise.all([
+  const [user, space, searchParams] = await Promise.all([
+    loadUser(),
     loadActiveSpace(),
     props.searchParams,
   ]);
+  const canOrganize = canUserOrganize(user);
   const { status, q, member, page, pageSize } =
     searchParamsSchema.parse(searchParams);
   // Ignore a member URL param when the filter is hidden — a bookmarked
@@ -34,9 +43,11 @@ export default async function Page(props: {
   const visibleMember = space.shared ? member : undefined;
 
   const [counts, members, result] = await Promise.all([
-    loadPollStatusCounts(),
-    loadSpaceMembers(),
-    loadPolls({ status, q, member: visibleMember, page, pageSize }),
+    canOrganize ? loadPollStatusCounts() : loadParticipantPollStatusCounts(),
+    canOrganize ? loadSpaceMembers() : Promise.resolve([]),
+    canOrganize
+      ? loadPolls({ status, q, member: visibleMember, page, pageSize })
+      : loadParticipantPolls({ status, q, page, pageSize }),
   ]);
 
   const hasFilters = Boolean(q || visibleMember);
@@ -51,18 +62,24 @@ export default async function Page(props: {
         image,
       }))}
       usageMeter={
-        <Suspense fallback={null}>
-          <OpenPollUsageSlot />
-        </Suspense>
+        canOrganize ? (
+          <Suspense fallback={null}>
+            <OpenPollUsageSlot />
+          </Suspense>
+        ) : null
       }
+      canOrganize={canOrganize}
       list={
         <PollsList
           polls={result.polls}
           emptyState={
             showClosedPollsPointer ? (
-              <NoOpenPollsEmptyState closedCount={counts.closed} />
+              <NoOpenPollsEmptyState
+                closedCount={counts.closed}
+                canOrganize={canOrganize}
+              />
             ) : (
-              <PollsEmptyState />
+              <PollsEmptyState canOrganize={canOrganize} />
             )
           }
         />

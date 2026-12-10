@@ -19,6 +19,7 @@ import {
   PreferencesPageIcon,
   ProfilePageIcon,
 } from "@/components/page-icons";
+import { useUser } from "@/features/user/client";
 import { Trans, useTranslation } from "@/i18n/client";
 import { CommandGlobalShortcut } from "./command-global-shortcut";
 
@@ -38,6 +39,8 @@ function NavigationCommandLabel({ label }: { label: string }) {
 export function CommandMenu() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { user } = useUser();
+  const canOrganize = user?.canOrganize ?? true;
   const { trigger, dialogProps, dismiss } = useDialog();
 
   const handleSelect = (route: string) => {
@@ -67,14 +70,18 @@ export function CommandMenu() {
               <Trans i18nKey="commandMenuNoResults" defaults="No results" />
             </span>
           </CommandEmpty>
-          <CommandGroup
-            heading={<Trans i18nKey="commandMenuActions" defaults="Actions" />}
-          >
-            <CommandItem onSelect={() => handleSelect("/new")}>
-              <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
-              <Trans i18nKey="createNewPoll" defaults="Create new poll" />
-            </CommandItem>
-          </CommandGroup>
+          {canOrganize ? (
+            <CommandGroup
+              heading={
+                <Trans i18nKey="commandMenuActions" defaults="Actions" />
+              }
+            >
+              <CommandItem onSelect={() => handleSelect("/new")}>
+                <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+                <Trans i18nKey="createNewPoll" defaults="Create new poll" />
+              </CommandItem>
+            </CommandGroup>
+          ) : null}
           <CommandGroup
             heading={
               <Trans i18nKey="commandMenuNavigation" defaults="Navigation" />

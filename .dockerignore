@@ -2,6 +2,9 @@ node_modules
 .git
 .github
 .vscode
+.agents
+.claude
+.husky
 tsconfig.tsbuildinfo
 .env*
 .sentryclirc
@@ -10,12 +13,17 @@ Dockerfile
 docker-compose.yml
 /docs
 README.md
-node_modules
 
 # Build outputs
 apps/*/.next
 apps/*/dist
 packages/*/dist
+
+# Test artifacts
+apps/web/tests
+apps/web/test-results
+apps/web/playwright-report
+apps/web/blob-report
 
 # Turbo prune output
 out/

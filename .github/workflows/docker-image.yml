@@ -68,6 +68,9 @@ jobs:
       contents: read
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Vérifier la configuration
         run: sudo -n /opt/RalllyDevDocker/deploy-vm.sh config --quiet
 
@@ -79,6 +82,13 @@ jobs:
           sudo -n /opt/RalllyDevDocker/deploy-vm.sh up \
             -d --no-build --no-deps \
             --wait --wait-timeout 180 rallly-web
+
+      - name: Provisionner les groupes et comptes Authentik (idempotent)
+        env:
+          COMPOSE_CMD: sudo -n /opt/RalllyDevDocker/deploy-vm.sh
+          ORGANISATEUR_PASSWORD: ${{ secrets.AUTHENTIK_ORGANISATEUR_PASSWORD }}
+          PARTICIPANT_PASSWORD: ${{ secrets.AUTHENTIK_PARTICIPANT_PASSWORD }}
+        run: bash ./scripts/seed-authentik-users.sh --open-rallly-auth
 
       - name: Afficher les services
         if: always()

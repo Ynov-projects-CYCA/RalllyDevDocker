@@ -31,6 +31,7 @@ import {
 import {
   CircleStopIcon,
   CopyIcon,
+  ExternalLinkIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlayIcon,
@@ -68,6 +69,7 @@ type PollRow = {
   participantCount: number;
   dateRange: { start: DateInput; end: DateInput } | null;
   user: { name: string; image: string | null } | null;
+  href?: string;
 };
 
 function PollDateRange({
@@ -97,18 +99,22 @@ function PollTitleLink({
   title,
   status,
   closedReason,
+  href,
 }: {
   id: string;
   title: string;
   status: PollStatus;
   closedReason: PollClosedReason | null;
+  href?: string;
 }) {
   const isPollAdminEnabled = useFeatureFlag("pollAdmin");
+  const resolvedHref =
+    href ?? (isPollAdminEnabled ? `/polls/${id}` : absoluteUrl(`/poll/${id}`));
   return (
     <div className="flex min-w-0 items-center gap-2">
       <HoverPrefetchLink
         className="min-w-0 truncate text-sm outline-none after:absolute after:inset-0"
-        href={isPollAdminEnabled ? `/polls/${id}` : absoluteUrl(`/poll/${id}`)}
+        href={resolvedHref}
       >
         {title}
       </HoverPrefetchLink>
@@ -339,6 +345,7 @@ const columns = [
         title={row.original.title}
         status={row.original.status}
         closedReason={row.original.closedReason}
+        href={row.original.href}
       />
     ),
   }),
@@ -399,13 +406,25 @@ const columns = [
   columnHelper.display({
     id: "actions",
     header: () => <Trans i18nKey="pollsListActions" defaults="Actions" />,
-    cell: ({ row }) => (
-      <PollRowActions
-        id={row.original.id}
-        title={row.original.title}
-        status={row.original.status}
-      />
-    ),
+    cell: ({ row }) =>
+      row.original.href ? (
+        <div className="relative z-10 flex items-center justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            render={<Link href={row.original.href} />}
+          >
+            <ExternalLinkIcon className="size-4" />
+            <span>Ouvrir</span>
+          </Button>
+        </div>
+      ) : (
+        <PollRowActions
+          id={row.original.id}
+          title={row.original.title}
+          status={row.original.status}
+        />
+      ),
   }),
 ];
 

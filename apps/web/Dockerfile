@@ -4,8 +4,6 @@ ENV PATH="$PNPM_HOME/bin:$PATH"
 RUN corepack enable
 
 FROM node:24-slim AS base-slim
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME/bin:$PATH"
 
 # --- Builder Stage ---
 FROM base AS builder
@@ -59,7 +57,9 @@ RUN addgroup --system nodejs \
   && adduser --system --ingroup nodejs --home /app --shell /bin/bash nextjs
 
 # Install prisma for runtime migrations (must be resolvable from /app)
-RUN npm add prisma@7
+RUN npm install --no-audit --no-fund --omit=dev prisma@7 \
+  && npm cache clean --force \
+  && rm -rf /root/.npm /tmp/*
 
 # Copy prisma schema and config for migrations
 COPY --from=builder /app/scripts/docker-start.sh ./
