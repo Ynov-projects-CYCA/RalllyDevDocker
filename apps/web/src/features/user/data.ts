@@ -3,23 +3,32 @@ import "server-only";
 import type { User } from "@rallly/database";
 import { prisma } from "@rallly/database";
 import type { UserDTO } from "@/features/user/schema";
+import { canUserOrganize, isOidcConfigured } from "@/lib/oidc-roles";
 
-export const createUserDTO = (user: User): UserDTO => ({
-  id: user.id,
-  name: user.name,
-  image: user.image ?? undefined,
-  email: user.email,
-  role: user.role,
-  banned: user.banned,
-  timeZone: user.timeZone || undefined,
-  timeFormat: user.timeFormat ?? undefined,
-  locale: user.locale ?? undefined,
-  weekStart: user.weekStart ?? undefined,
-  customerId: user.customerId ?? undefined,
-  isGuest: user.isAnonymous,
-  deletedAt: user.deletedAt ?? undefined,
-  emailVerified: user.emailVerified ?? false,
-});
+export const createUserDTO = (user: User): UserDTO => {
+  const oidcManagedRole = isOidcConfigured();
+  return {
+    id: user.id,
+    name: user.name,
+    image: user.image ?? undefined,
+    email: user.email,
+    role: user.role,
+    canOrganize: canUserOrganize(
+      { role: user.role, isGuest: user.isAnonymous },
+      oidcManagedRole,
+    ),
+    oidcManagedRole,
+    banned: user.banned,
+    timeZone: user.timeZone || undefined,
+    timeFormat: user.timeFormat ?? undefined,
+    locale: user.locale ?? undefined,
+    weekStart: user.weekStart ?? undefined,
+    customerId: user.customerId ?? undefined,
+    isGuest: user.isAnonymous,
+    deletedAt: user.deletedAt ?? undefined,
+    emailVerified: user.emailVerified ?? false,
+  };
+};
 
 export const getUser = async (userId: string) => {
   const user = await prisma.user.findUnique({

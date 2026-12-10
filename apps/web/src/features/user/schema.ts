@@ -34,6 +34,8 @@ export type UserDTO = {
   image?: string;
   email: string;
   role: UserRole;
+  canOrganize?: boolean;
+  oidcManagedRole?: boolean;
   banned: boolean;
   isGuest: boolean;
   timeZone?: string;

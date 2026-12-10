@@ -58,7 +58,14 @@ export function NavUser() {
         >
           <OptimizedAvatarImage size="lg" src={user.image} name={user.name} />
           <div className="flex-1 truncate text-left">
-            <div className="font-medium">{user.name}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="truncate font-medium">{user.name}</span>
+              {user.oidcManagedRole ? (
+                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 font-medium text-[10px] text-primary leading-none">
+                  {user.canOrganize ? "Organisateur" : "Participant"}
+                </span>
+              ) : null}
+            </div>
             <div className="mt-0.5 truncate font-normal text-muted-foreground text-xs">
               {user.email}
             </div>

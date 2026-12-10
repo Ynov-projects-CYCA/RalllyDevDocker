@@ -471,6 +471,184 @@ export const getPollStatusCounts = async ({
   return counts;
 };
 
+function buildParticipantPollWhere({
+  userId,
+  email,
+  status,
+  q,
+}: {
+  userId: string;
+  email: string;
+  status?: PollStatus;
+  q?: string;
+}): Prisma.PollWhereInput {
+  return {
+    deletedAt: null,
+    ...(status && { status }),
+    ...(q && { title: { contains: q, mode: "insensitive" } }),
+    OR: [
+      { participants: { some: { userId } } },
+      {
+        participants: {
+          some: { email: { equals: email, mode: "insensitive" } },
+        },
+      },
+      {
+        invites: {
+          some: {
+            email: { equals: email, mode: "insensitive" },
+            revokedAt: null,
+          },
+        },
+      },
+    ],
+  };
+}
+
+export const getParticipantPolls = async ({
+  userId,
+  email,
+  status,
+  q,
+  page = 1,
+  pageSize = 20,
+}: {
+  userId: string;
+  email: string;
+  status?: PollStatus;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}) => {
+  const where = buildParticipantPollWhere({ userId, email, status, q });
+
+  const [totalCount, polls] = await prisma.$transaction([
+    prisma.poll.count({ where }),
+    prisma.poll.findMany({
+      where,
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        closedReason: true,
+        timeZone: true,
+        createdAt: true,
+        updatedAt: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            image: true,
+          },
+        },
+        invites: {
+          where: {
+            email: { equals: email, mode: "insensitive" },
+            revokedAt: null,
+          },
+          select: {
+            token: true,
+          },
+          take: 1,
+        },
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+
+  const pollIds = polls.map((poll) => poll.id);
+  const [optionRanges, participantCounts] = await Promise.all([
+    prisma.option.groupBy({
+      by: ["pollId"],
+      where: { pollId: { in: pollIds } },
+      _min: { startTime: true },
+      _max: { startTime: true },
+    }),
+    prisma.participant.groupBy({
+      by: ["pollId"],
+      where: { pollId: { in: pollIds } },
+      _count: { _all: true },
+    }),
+  ]);
+  const rangeByPollId = new Map(
+    optionRanges.map((range) => [range.pollId, range]),
+  );
+  const participantCountByPollId = new Map(
+    participantCounts.map((row) => [row.pollId, row._count._all]),
+  );
+
+  const transformedPolls = polls.map((poll) => {
+    const range = rangeByPollId.get(poll.id);
+    const inviteToken = poll.invites[0]?.token;
+    return {
+      id: poll.id,
+      title: poll.title,
+      status: poll.status,
+      closedReason: poll.closedReason,
+      timeZone: poll.timeZone,
+      createdAt: poll.createdAt,
+      updatedAt: poll.updatedAt,
+      href: inviteToken
+        ? `/invite/${poll.id}?token=${encodeURIComponent(inviteToken)}`
+        : `/invite/${poll.id}`,
+      user: poll.user
+        ? {
+            id: poll.user.id,
+            name: poll.user.name,
+            image: poll.user.image,
+          }
+        : null,
+      participantCount: participantCountByPollId.get(poll.id) ?? 0,
+      dateRange:
+        range?._min.startTime && range._max.startTime
+          ? { start: range._min.startTime, end: range._max.startTime }
+          : null,
+    };
+  });
+
+  const totalPages = Math.ceil(totalCount / pageSize);
+  const hasNextPage = page < totalPages;
+
+  return {
+    polls: transformedPolls,
+    total: totalCount,
+    totalPages,
+    hasNextPage,
+    currentPage: page,
+  };
+};
+
+export const getParticipantPollStatusCounts = async ({
+  userId,
+  email,
+}: {
+  userId: string;
+  email: string;
+}) => {
+  const res = await prisma.poll.groupBy({
+    by: ["status"],
+    where: buildParticipantPollWhere({ userId, email }),
+    _count: {
+      status: true,
+    },
+  });
+
+  const counts: Record<PollStatus, number> = {
+    open: 0,
+    closed: 0,
+    scheduled: 0,
+    canceled: 0,
+  };
+
+  for (const { status, _count } of res) {
+    counts[status] = _count.status;
+  }
+
+  return counts;
+};
+
 export async function canUserManagePoll(
   user: {
     id: string;
