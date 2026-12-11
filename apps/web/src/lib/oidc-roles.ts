@@ -67,3 +67,24 @@ export function canUserOrganize(
   }
   return Boolean(user && !user.isGuest && user.role === "admin");
 }
+
+/**
+ * Derives the OIDC RP-Initiated Logout (end-session) URL from OIDC_DISCOVERY_URL
+ * so local (`auth.localhost`) and VM (`auth.10.2.192.7.nip.io:8081`) work with
+ * the same Docker image without hardcoding a hostname in client code.
+ */
+export function getOidcEndSessionUrl(
+  discoveryUrl = process.env.OIDC_DISCOVERY_URL,
+): string | null {
+  const trimmed = discoveryUrl?.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const discoverySuffix = "/.well-known/openid-configuration";
+  if (trimmed.endsWith(discoverySuffix)) {
+    return `${trimmed.slice(0, -discoverySuffix.length)}/end-session/`;
+  }
+
+  return null;
+}
