@@ -29,9 +29,18 @@ export async function signOut(options?: { federated?: boolean }) {
   clearBrowserQueryCache();
 
   if (typeof window !== "undefined" && options?.federated !== false) {
-    const postLogoutRedirect = encodeURIComponent(
-      `${window.location.origin}/login`,
-    );
-    window.location.href = `http://auth.localhost/application/o/rallly/end-session/?post_logout_redirect_uri=${postLogoutRedirect}`;
+    try {
+      const response = await fetch("/api/auth/logout-url", {
+        cache: "no-store",
+      });
+      if (response.ok) {
+        const data = (await response.json()) as { url?: string | null };
+        if (data.url) {
+          window.location.href = data.url;
+        }
+      }
+    } catch {
+      // Fallback gracefully if the federated logout URL cannot be resolved.
+    }
   }
 }
