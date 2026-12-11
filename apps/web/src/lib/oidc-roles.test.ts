@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   canUserOrganize,
   extractOidcGroups,
+  getOidcEndSessionUrl,
   isOidcConfigured,
   resolveOidcUserRole,
 } from "@/lib/oidc-roles";
@@ -93,6 +94,29 @@ describe("oidc-roles", () => {
       process.env.OIDC_CLIENT_SECRET = "secret";
       process.env.OIDC_DISCOVERY_URL = "http://auth/.well-known";
       expect(isOidcConfigured()).toBe(true);
+    });
+  });
+
+  describe("getOidcEndSessionUrl", () => {
+    it("derives the end-session endpoint from an Authentik discovery URL", () => {
+      expect(
+        getOidcEndSessionUrl(
+          "http://auth.10.2.192.7.nip.io:8081/application/o/rallly/.well-known/openid-configuration",
+        ),
+      ).toBe(
+        "http://auth.10.2.192.7.nip.io:8081/application/o/rallly/end-session/",
+      );
+      expect(
+        getOidcEndSessionUrl(
+          "http://auth.localhost/application/o/rallly/.well-known/openid-configuration",
+        ),
+      ).toBe("http://auth.localhost/application/o/rallly/end-session/");
+    });
+
+    it("returns null when discovery URL is empty or invalid", () => {
+      expect(getOidcEndSessionUrl("")).toBeNull();
+      expect(getOidcEndSessionUrl(undefined)).toBeNull();
+      expect(getOidcEndSessionUrl("http://auth.localhost/custom")).toBeNull();
     });
   });
 });
